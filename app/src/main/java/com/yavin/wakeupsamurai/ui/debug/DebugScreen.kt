@@ -1,5 +1,6 @@
 package com.yavin.wakeupsamurai.ui.debug
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -32,6 +33,7 @@ fun DebugScreen(
     onDismiss: () -> Unit,
     themeMode: AppThemeMode,
     onCycleThemeMode: (Offset) -> Unit,
+    isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -68,6 +70,7 @@ fun DebugScreen(
             DismissDragPad(
                 onDismiss = onDismiss,
                 enabled = true,
+                isPlasmaPreview = isPlasmaPreview,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -83,6 +86,25 @@ private fun DebugScreenPreview() {
             onDismiss = {},
             themeMode = AppThemeMode.SYSTEM,
             onCycleThemeMode = {},
+            isPlasmaPreview = true,
+        )
+    }
+}
+
+@Preview(
+    name = "Debug dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun DebugScreenDarkPreview() {
+    WakeUpSamuraiTheme(darkTheme = true) {
+        DebugScreen(
+            onBack = {},
+            onDismiss = {},
+            themeMode = AppThemeMode.DARK,
+            onCycleThemeMode = {},
+            isPlasmaPreview = true,
         )
     }
 }
