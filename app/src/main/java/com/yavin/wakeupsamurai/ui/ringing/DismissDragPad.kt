@@ -13,6 +13,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -41,11 +42,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +73,7 @@ import kotlin.random.Random
 fun DismissDragPad(
     onDismiss: () -> Unit,
     enabled: Boolean,
+    plasmaGlobeRes: Int = R.drawable.plasma_globe_reflections,
     isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -94,6 +99,9 @@ fun DismissDragPad(
         (minOf(padSize.width, padSize.height) / 2f - thumbRadiusPx).coerceAtLeast(0f)
     val actualOrbitRadiusPx = requestedOrbitRadiusPx.coerceAtMost(maxDragDistancePx)
     val dismissDistancePx = requestedDismissDistancePx.coerceAtMost(maxDragDistancePx)
+    val glassRadiusPx = actualOrbitRadiusPx * GLASS_ORBIT_RADIUS_MULTIPLIER
+    val glassDiameter = with(density) { (glassRadiusPx * 2f).toDp() }
+    val glassImageDiameter = glassDiameter * plasmaGlobeContentScale(plasmaGlobeRes)
     LaunchedEffect(actualOrbitRadiusPx, isPlasmaPreview) {
         if (actualOrbitRadiusPx == 0f) {
             if (!isPlasmaPreview) {
@@ -248,6 +256,15 @@ fun DismissDragPad(
                 )
             },
     ) {
+        Image(
+            painter = painterResource(plasmaGlobeRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(glassImageDiameter)
+                .graphicsLayer { alpha = 0.78f },
+        )
         Canvas(modifier = Modifier.fillMaxSize()) {
             ambientArcs.forEachIndexed { index, arc ->
                 drawPlasmaArc(
@@ -298,7 +315,7 @@ fun DismissDragPad(
             )
             drawGlassHints(
                 center = center,
-                radius = actualOrbitRadiusPx,
+                radius = glassRadiusPx,
                 color = colorScheme.onSurface,
                 phase = corePhaseOne,
             )
@@ -359,6 +376,12 @@ private data class PlasmaArc(
     val pulseStartDelayMillis: Int,
 )
 
+private data class PlasmaLightningSample(
+    val arc: PlasmaArc,
+    val widthMultiplier: Float,
+    val alphaMultiplier: Float,
+)
+
 private data class AnchoredPlasmaArc(
     val arc: PlasmaArc,
     val start: Offset,
@@ -383,6 +406,36 @@ private fun createAmbientPlasmaArcs(random: Random): List<PlasmaArc> {
             hasTerminalGlow = random.nextFloat() > 0.58f,
         )
     }
+}
+
+private fun createPreviewLightningSamples(): List<PlasmaLightningSample> {
+    val random = Random(17)
+    return listOf(
+        PlasmaLightningSample(
+            arc = createPlasmaArc(
+                random = random,
+                angle = -0.62f,
+                bendAmplitude = 18f,
+                widthMultiplier = 0.42f,
+                alpha = 0.68f,
+                hasTerminalGlow = true,
+            ),
+            widthMultiplier = 1f,
+            alphaMultiplier = 1f,
+        ),
+        PlasmaLightningSample(
+            arc = createPlasmaArc(
+                random = random,
+                angle = 0.58f,
+                bendAmplitude = 34f,
+                widthMultiplier = 0.9f,
+                alpha = 0.92f,
+                hasTerminalGlow = true,
+            ),
+            widthMultiplier = 1.7f,
+            alphaMultiplier = 1.2f,
+        ),
+    )
 }
 
 private fun createDirectionalPlasmaArc(random: Random): PlasmaArc =
@@ -545,14 +598,13 @@ private fun DrawScope.drawGlassHints(
     phase: Float,
 ) {
     if (radius <= 0f) return
-    val glassRadius = radius * 1.08f
     drawArc(
         color = color.copy(alpha = 0.07f),
         startAngle = phase * 180f / PI.toFloat() + 202f,
         sweepAngle = 52f,
         useCenter = false,
-        topLeft = Offset(center.x - glassRadius, center.y - glassRadius),
-        size = androidx.compose.ui.geometry.Size(glassRadius * 2f, glassRadius * 2f),
+        topLeft = Offset(center.x - radius, center.y - radius),
+        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
         style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round),
     )
     drawArc(
@@ -560,8 +612,8 @@ private fun DrawScope.drawGlassHints(
         startAngle = phase * 180f / PI.toFloat() + 24f,
         sweepAngle = 26f,
         useCenter = false,
-        topLeft = Offset(center.x - glassRadius, center.y - glassRadius),
-        size = androidx.compose.ui.geometry.Size(glassRadius * 2f, glassRadius * 2f),
+        topLeft = Offset(center.x - radius, center.y - radius),
+        size = androidx.compose.ui.geometry.Size(radius * 2f, radius * 2f),
         style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
     )
 }
@@ -668,11 +720,76 @@ private fun pointOnOrbit(center: Offset, radius: Float, angle: Float): Offset =
         y = center.y + sin(angle.toDouble()).toFloat() * radius,
     )
 
+private fun plasmaGlobeContentScale(drawableRes: Int): Float = when (drawableRes) {
+    R.drawable.plasma_globe_reflections -> PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE
+    R.drawable.plasma_globe_shell -> PLASMA_GLOBE_SHELL_CONTENT_SCALE
+    else -> 1f
+}
+
 private const val FULL_CIRCLE_RADIANS = (2f * PI.toFloat())
 private const val DIRECTIONAL_ARC_SPAWN_INTERVAL_MILLIS = 140L
 private const val DIRECTIONAL_ARC_LIFETIME_MILLIS = 680L
 private const val DIRECTIONAL_ARC_FRAME_INTERVAL_MILLIS = 75L
 private const val MAX_ANCHORED_DIRECTIONAL_ARCS = 6
+private const val GLASS_ORBIT_RADIUS_MULTIPLIER = 1.08f
+private const val PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE = 1.13f
+private const val PLASMA_GLOBE_SHELL_CONTENT_SCALE = 1.11f
+
+@Composable
+private fun PlasmaLightningSamples(modifier: Modifier = Modifier) {
+    val colorScheme = MaterialTheme.colorScheme
+    val primary = colorScheme.primary
+    val plasmaBlue = lerp(colorScheme.tertiary, Color(0xFF93B6FF), 0.62f)
+    val plasmaMagenta = lerp(Color.Magenta, colorScheme.secondary, 0.2f)
+    val samples = remember { createPreviewLightningSamples() }
+    Canvas(modifier = modifier) {
+        val left = size.width * 0.12f
+        val right = size.width * 0.88f
+        val sampleYPositions = listOf(size.height * 0.34f, size.height * 0.66f)
+        samples.forEachIndexed { index, sample ->
+            val y = sampleYPositions[index]
+            drawPlasmaArc(
+                arc = sample.arc,
+                start = Offset(left, y),
+                end = Offset(right, y),
+                primary = primary,
+                plasmaBlue = plasmaBlue,
+                plasmaMagenta = plasmaMagenta,
+                pulse = 1f,
+                widthMultiplier = sample.widthMultiplier,
+                alphaMultiplier = sample.alphaMultiplier,
+            )
+        }
+    }
+}
+
+@Preview(name = "Lightning samples light", showBackground = true)
+@Composable
+private fun PlasmaLightningSamplesLightPreview() {
+    WakeUpSamuraiTheme(darkTheme = false) {
+        PlasmaLightningSamples(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        )
+    }
+}
+
+@Preview(
+    name = "Lightning samples dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun PlasmaLightningSamplesDarkPreview() {
+    WakeUpSamuraiTheme(darkTheme = true) {
+        PlasmaLightningSamples(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
+        )
+    }
+}
 
 @Preview(name = "Dismiss plasma light", showBackground = true)
 @Composable

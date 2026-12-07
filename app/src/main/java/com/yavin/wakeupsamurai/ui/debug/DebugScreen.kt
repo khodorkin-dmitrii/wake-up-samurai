@@ -33,6 +33,7 @@ fun DebugScreen(
     onDismiss: () -> Unit,
     themeMode: AppThemeMode,
     onCycleThemeMode: (Offset) -> Unit,
+    plasmaGlobeRes: Int = R.drawable.plasma_globe_reflections,
     isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -70,6 +71,7 @@ fun DebugScreen(
             DismissDragPad(
                 onDismiss = onDismiss,
                 enabled = true,
+                plasmaGlobeRes = plasmaGlobeRes,
                 isPlasmaPreview = isPlasmaPreview,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -77,33 +79,69 @@ fun DebugScreen(
     }
 }
 
-@Preview(name = "Debug", showBackground = true)
+@Preview(name = "Debug shell light", showBackground = true)
 @Composable
-private fun DebugScreenPreview() {
-    WakeUpSamuraiTheme {
+private fun DebugScreenShellLightPreview() {
+    WakeUpSamuraiTheme(darkTheme = false) {
         DebugScreen(
             onBack = {},
             onDismiss = {},
-            themeMode = AppThemeMode.SYSTEM,
+            themeMode = AppThemeMode.LIGHT,
             onCycleThemeMode = {},
+            plasmaGlobeRes = R.drawable.plasma_globe_shell,
             isPlasmaPreview = true,
         )
     }
 }
 
 @Preview(
-    name = "Debug dark",
+    name = "Debug shell dark",
     showBackground = true,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-private fun DebugScreenDarkPreview() {
+private fun DebugScreenShellDarkPreview() {
     WakeUpSamuraiTheme(darkTheme = true) {
         DebugScreen(
             onBack = {},
             onDismiss = {},
             themeMode = AppThemeMode.DARK,
             onCycleThemeMode = {},
+            plasmaGlobeRes = R.drawable.plasma_globe_shell,
+            isPlasmaPreview = true,
+        )
+    }
+}
+
+@Preview(name = "Debug reflections light", showBackground = true)
+@Composable
+private fun DebugScreenReflectionsLightPreview() {
+    WakeUpSamuraiTheme(darkTheme = false) {
+        DebugScreen(
+            onBack = {},
+            onDismiss = {},
+            themeMode = AppThemeMode.LIGHT,
+            onCycleThemeMode = {},
+            plasmaGlobeRes = R.drawable.plasma_globe_reflections,
+            isPlasmaPreview = true,
+        )
+    }
+}
+
+@Preview(
+    name = "Debug reflections dark",
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
+@Composable
+private fun DebugScreenReflectionsDarkPreview() {
+    WakeUpSamuraiTheme(darkTheme = true) {
+        DebugScreen(
+            onBack = {},
+            onDismiss = {},
+            themeMode = AppThemeMode.DARK,
+            onCycleThemeMode = {},
+            plasmaGlobeRes = R.drawable.plasma_globe_reflections,
             isPlasmaPreview = true,
         )
     }
