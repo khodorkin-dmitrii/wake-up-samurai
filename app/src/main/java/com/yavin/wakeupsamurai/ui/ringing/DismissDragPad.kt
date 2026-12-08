@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -73,7 +74,7 @@ import kotlin.random.Random
 fun DismissDragPad(
     onDismiss: () -> Unit,
     enabled: Boolean,
-    plasmaGlobeRes: Int = R.drawable.plasma_globe_reflections,
+    plasmaGlobeRes: Int = R.drawable.plasma_globe_shell,
     isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -81,7 +82,7 @@ fun DismissDragPad(
     val dismissLabel = stringResource(R.string.dismiss)
     val dismissDragDescription = stringResource(R.string.dismiss_drag_description)
     val thumbDiameter = 72.dp
-    val orbitRadius = 104.dp
+    val orbitRadius = 135.dp
     val thumbRadiusPx = with(density) { thumbDiameter.toPx() / 2f }
     val requestedOrbitRadiusPx = with(density) { orbitRadius.toPx() }
     val requestedDismissDistancePx = with(density) { thumbDiameter.toPx() * 1.2f }
@@ -339,6 +340,14 @@ fun DismissDragPad(
                 },
             contentAlignment = Alignment.Center,
         ) {
+            Image(
+                painter = painterResource(R.drawable.plasma_globe_reflections),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .size(thumbDiameter * PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE)
+                    .graphicsLayer { alpha = 0.82f },
+            )
             Text(
                 text = dismissLabel,
                 style = MaterialTheme.typography.labelLarge,
@@ -491,41 +500,29 @@ private fun DrawScope.drawPlasmaArc(
     alphaMultiplier: Float = 1f,
 ) {
     val path = arc.toPath(start, end)
-    val strokeWidth = (1.dp.toPx() + 3.dp.toPx() * pulse) * arc.widthMultiplier * widthMultiplier
+    val strokeWidth =
+        (1.dp.toPx() + 3.dp.toPx() * pulse) *
+            arc.widthMultiplier *
+            widthMultiplier *
+            PLASMA_ARC_THICKNESS_MULTIPLIER
+    val intensity = (arc.alpha * alphaMultiplier * pulse).coerceIn(0f, 1f)
     val brush = Brush.linearGradient(
         colorStops = arrayOf(
-            0f to Color.White.copy(alpha = 0.9f * pulse),
-            0.1f to plasmaBlue.copy(alpha = 0.84f * pulse),
-            0.58f to plasmaMagenta.copy(alpha = 0.86f * pulse),
-            1f to primary.copy(alpha = 0.58f * pulse),
+            0f to Color.White,
+            0.1f to plasmaBlue,
+            0.58f to plasmaMagenta,
+            1f to primary,
         ),
         start = start,
         end = end,
-    )
-    drawPath(
-        path = path,
-        brush = brush,
-        alpha = arc.alpha * alphaMultiplier * 0.22f * pulse,
-        style = Stroke(width = strokeWidth * 3.7f, cap = StrokeCap.Round),
-    )
-    drawPath(
-        path = path,
-        brush = brush,
-        alpha = arc.alpha * alphaMultiplier * pulse,
-        style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-    )
-    drawPath(
-        path = path,
-        color = Color.White.copy(alpha = arc.alpha * alphaMultiplier * 0.82f * pulse),
-        style = Stroke(width = strokeWidth * 0.28f, cap = StrokeCap.Round),
     )
     if (arc.hasTerminalGlow) {
         val glowRadius = 7.dp.toPx() + 6.dp.toPx() * pulse
         drawCircle(
             brush = Brush.radialGradient(
                 colorStops = arrayOf(
-                    0f to plasmaMagenta.copy(alpha = 0.45f * pulse),
-                    0.45f to plasmaBlue.copy(alpha = 0.16f * pulse),
+                    0f to plasmaMagenta.copy(alpha = 0.45f * intensity),
+                    0.45f to plasmaBlue.copy(alpha = 0.16f * intensity),
                     1f to Color.Transparent,
                 ),
                 center = end,
@@ -535,6 +532,40 @@ private fun DrawScope.drawPlasmaArc(
             center = end,
         )
     }
+    drawPlasmaArcLayer(path, brush, strokeWidth * 6.0f, intensity * 0.025f)
+    drawPlasmaArcLayer(path, brush, strokeWidth * 4.8f, intensity * 0.035f)
+    drawPlasmaArcLayer(path, brush, strokeWidth * 3.8f, intensity * 0.055f)
+    drawPlasmaArcLayer(path, brush, strokeWidth * 2.9f, intensity * 0.085f)
+    drawPlasmaArcLayer(path, brush, strokeWidth * 2.1f, intensity * 0.13f)
+    drawPlasmaArcLayer(path, brush, strokeWidth * 1.45f, intensity * 0.22f)
+    drawPlasmaArcLayer(path, brush, strokeWidth, intensity * 0.5f)
+    drawPath(
+        path = path,
+        color = Color.White.copy(alpha = intensity * 0.92f),
+        style = Stroke(
+            width = strokeWidth * 0.24f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
+}
+
+private fun DrawScope.drawPlasmaArcLayer(
+    path: Path,
+    brush: Brush,
+    width: Float,
+    alpha: Float,
+) {
+    drawPath(
+        path = path,
+        brush = brush,
+        alpha = alpha,
+        style = Stroke(
+            width = width,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        ),
+    )
 }
 
 private fun DrawScope.drawPlasmaTrail(
@@ -734,6 +765,7 @@ private const val MAX_ANCHORED_DIRECTIONAL_ARCS = 6
 private const val GLASS_ORBIT_RADIUS_MULTIPLIER = 1.08f
 private const val PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE = 1.13f
 private const val PLASMA_GLOBE_SHELL_CONTENT_SCALE = 1.11f
+private const val PLASMA_ARC_THICKNESS_MULTIPLIER = 2f
 
 @Composable
 private fun PlasmaLightningSamples(modifier: Modifier = Modifier) {

@@ -33,7 +33,7 @@ fun DebugScreen(
     onDismiss: () -> Unit,
     themeMode: AppThemeMode,
     onCycleThemeMode: (Offset) -> Unit,
-    plasmaGlobeRes: Int = R.drawable.plasma_globe_reflections,
+    plasmaGlobeRes: Int = R.drawable.plasma_globe_shell,
     isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
