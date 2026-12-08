@@ -154,15 +154,6 @@ fun DismissDragPad(
         ),
         label = "Dismiss plasma inner phase one",
     )
-    val corePhaseTwo by infiniteTransition.animateFloat(
-        initialValue = FULL_CIRCLE_RADIANS,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(7_100, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "Dismiss plasma inner phase two",
-    )
     val ambientPulses = buildList {
         ambientArcs.forEachIndexed { index, arc ->
             add(
@@ -329,29 +320,18 @@ fun DismissDragPad(
                 .clip(CircleShape)
                 .drawBehind {
                     drawPlasmaOrb(
-                        plasmaBlue = plasmaBlue,
                         plasmaMagenta = plasmaMagenta,
                         plasmaViolet = plasmaViolet,
-                        phaseOne = corePhaseOne,
-                        phaseTwo = corePhaseTwo,
                         pulse = corePulse,
                         isCharged = isOverDismissZone,
                     )
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Image(
-                painter = painterResource(R.drawable.plasma_globe_reflections),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .size(thumbDiameter * PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE)
-                    .graphicsLayer { alpha = 0.82f },
-            )
             Text(
                 text = dismissLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = colorScheme.onPrimary,
+                color = Color.White.copy(alpha = 0.96f),
             )
         }
         Text(
@@ -605,13 +585,14 @@ private fun DrawScope.drawPlasmaHalo(
     plasmaViolet: Color,
     pulse: Float,
 ) {
-    val radius = thumbRadius * 3.15f
+    val radius = thumbRadius * 4.25f
     drawCircle(
         brush = Brush.radialGradient(
             colorStops = arrayOf(
-                0f to plasmaMagenta.copy(alpha = 0.46f * pulse),
-                0.28f to plasmaBlue.copy(alpha = 0.2f * pulse),
-                0.62f to plasmaViolet.copy(alpha = 0.11f * pulse),
+                0f to plasmaMagenta.copy(alpha = 0.2f * pulse),
+                0.22f to plasmaBlue.copy(alpha = 0.1f * pulse),
+                0.55f to plasmaViolet.copy(alpha = 0.045f * pulse),
+                0.78f to plasmaViolet.copy(alpha = 0.015f * pulse),
                 1f to Color.Transparent,
             ),
             center = center,
@@ -650,78 +631,28 @@ private fun DrawScope.drawGlassHints(
 }
 
 private fun DrawScope.drawPlasmaOrb(
-    plasmaBlue: Color,
     plasmaMagenta: Color,
     plasmaViolet: Color,
-    phaseOne: Float,
-    phaseTwo: Float,
     pulse: Float,
     isCharged: Boolean,
 ) {
     val radius = min(size.width, size.height) / 2f
     val center = Offset(size.width / 2f, size.height / 2f)
+    val centerColor = lerp(plasmaMagenta, Color.White, 0.1f + 0.08f * pulse)
+    val edgeColor = lerp(
+        plasmaViolet,
+        plasmaMagenta,
+        if (isCharged) 0.72f else 0.58f,
+    )
     drawCircle(
         brush = Brush.radialGradient(
             colorStops = arrayOf(
-                0f to lerp(plasmaMagenta, Color.White, 0.16f),
-                0.3f to plasmaMagenta,
-                0.62f to plasmaViolet,
-                0.84f to plasmaMagenta.copy(alpha = 0.92f),
-                1f to plasmaViolet,
+                0f to centerColor.copy(alpha = 0.98f),
+                0.46f to plasmaMagenta.copy(alpha = 0.96f),
+                0.74f to edgeColor.copy(alpha = 0.82f),
+                0.9f to edgeColor.copy(alpha = 0.34f),
+                1f to edgeColor.copy(alpha = 0f),
             ),
-            center = center,
-            radius = radius,
-        ),
-        radius = radius,
-        center = center,
-    )
-    drawOrbBlob(
-        center = center + Offset(cos(phaseOne.toDouble()).toFloat(), sin(phaseOne.toDouble()).toFloat()) * radius * 0.28f,
-        radius = radius * 0.58f,
-        color = plasmaBlue.copy(alpha = 0.36f * pulse),
-    )
-    drawOrbBlob(
-        center = center + Offset(cos(phaseTwo.toDouble()).toFloat(), sin(phaseTwo.toDouble()).toFloat()) * radius * 0.32f,
-        radius = radius * 0.5f,
-        color = plasmaMagenta.copy(alpha = 0.42f * pulse),
-    )
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(Color.White.copy(alpha = 0.2f * pulse), Color.Transparent),
-            center = center,
-            radius = radius * 0.52f,
-        ),
-        radius = radius * 0.52f,
-        center = center,
-    )
-    drawCircle(
-        color = plasmaMagenta.copy(alpha = if (isCharged) 0.3f else 0.18f),
-        radius = radius * 0.95f,
-        center = center,
-        style = Stroke(width = 3.6.dp.toPx(), cap = StrokeCap.Round),
-    )
-    val rimAlpha = if (isCharged) 0.22f else 0.12f
-    drawCircle(
-        color = Color.White.copy(alpha = rimAlpha),
-        radius = radius * 0.94f,
-        center = center,
-        style = Stroke(width = 0.7.dp.toPx(), cap = StrokeCap.Round),
-    )
-    drawArc(
-        color = plasmaMagenta.copy(alpha = 0.28f * pulse),
-        startAngle = 218f,
-        sweepAngle = 74f,
-        useCenter = false,
-        topLeft = Offset(center.x - radius * 0.78f, center.y - radius * 0.78f),
-        size = androidx.compose.ui.geometry.Size(radius * 1.56f, radius * 1.56f),
-        style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round),
-    )
-}
-
-private fun DrawScope.drawOrbBlob(center: Offset, radius: Float, color: Color) {
-    drawCircle(
-        brush = Brush.radialGradient(
-            colors = listOf(color, color.copy(alpha = color.alpha * 0.25f), Color.Transparent),
             center = center,
             radius = radius,
         ),
