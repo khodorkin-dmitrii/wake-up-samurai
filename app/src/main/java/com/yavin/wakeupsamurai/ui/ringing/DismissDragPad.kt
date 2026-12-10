@@ -5,6 +5,7 @@ import android.os.SystemClock
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -36,8 +37,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -89,8 +92,14 @@ fun DismissDragPad(
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
+    var isReturning by remember { mutableStateOf(false) }
     var ambientArcs by remember(isPlasmaPreview) {
         mutableStateOf(if (isPlasmaPreview) createAmbientPlasmaArcs(Random(0)) else emptyList())
+    }
+    var foregroundAmbientArcs by remember(isPlasmaPreview) {
+        mutableStateOf(
+            if (isPlasmaPreview) createForegroundAmbientPlasmaArcs(Random(1)) else emptyList(),
+        )
     }
     var anchoredDirectionalArcs by remember { mutableStateOf(emptyList<AnchoredPlasmaArc>()) }
     var directionalNowMillis by remember { mutableStateOf(SystemClock.uptimeMillis()) }
@@ -107,18 +116,30 @@ fun DismissDragPad(
         if (actualOrbitRadiusPx == 0f) {
             if (!isPlasmaPreview) {
                 ambientArcs = emptyList()
+                foregroundAmbientArcs = emptyList()
                 anchoredDirectionalArcs = emptyList()
             }
         } else if (!isPlasmaPreview) {
             while (currentCoroutineContext().isActive) {
                 ambientArcs = createAmbientPlasmaArcs(random)
+                foregroundAmbientArcs = createForegroundAmbientPlasmaArcs(random)
                 delay(900)
             }
         }
     }
     val dragVisualOffset by animateOffsetAsState(
         targetValue = dragOffset,
-        animationSpec = if (isDragging) snap() else spring(),
+        animationSpec = if (isDragging) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.38f,
+                stiffness = Spring.StiffnessMediumLow,
+            )
+        },
+        finishedListener = { finalOffset ->
+            if (finalOffset == Offset.Zero) isReturning = false
+        },
         label = "Dismiss drag position",
     )
     val thumbCenter = center + dragVisualOffset
@@ -163,6 +184,16 @@ fun DismissDragPad(
         ),
         label = "Dismiss plasma inner phase two",
     )
+    val globeTintProgress by infiniteTransition.animateFloat(
+        initialValue = 0.08f,
+        targetValue = 0.56f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(4_600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "Dismiss glass globe tint",
+    )
+    val globeTint = lerp(Color(0xFFFFFBFF), plasmaViolet, globeTintProgress)
     val ambientPulses = buildList {
         ambientArcs.forEachIndexed { index, arc ->
             add(
@@ -182,24 +213,61 @@ fun DismissDragPad(
             )
         }
     }
+    val foregroundAmbientPulses = buildList {
+        foregroundAmbientArcs.forEachIndexed { index, foregroundArc ->
+            val arc = foregroundArc.arc
+            add(
+                infiniteTransition.animateFloat(
+                    initialValue = 0.32f,
+                    targetValue = 1f,
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(
+                            durationMillis = arc.pulseDurationMillis,
+                            delayMillis = arc.pulseStartDelayMillis,
+                            easing = FastOutSlowInEasing,
+                        ),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                    label = "Foreground plasma arc $index",
+                ).value,
+            )
+        }
+    }
     LaunchedEffect(isDragging, actualOrbitRadiusPx, isPlasmaPreview) {
         if (!isDragging || actualOrbitRadiusPx == 0f || isPlasmaPreview) return@LaunchedEffect
         while (currentCoroutineContext().isActive) {
             val currentDistance = currentDragOffset.getDistance()
             if (currentDistance > thumbRadiusPx * 0.12f) {
-                val angle = atan2(currentDragOffset.y, currentDragOffset.x)
-                val arc = createDirectionalPlasmaArc(random)
-                val spawnedAt = SystemClock.uptimeMillis()
                 anchoredDirectionalArcs = (
-                    anchoredDirectionalArcs + AnchoredPlasmaArc(
-                        arc = arc,
+                    anchoredDirectionalArcs + createAnchoredDirectionalArcPair(
+                        random = random,
+                        center = center,
+                        outerRadius = actualOrbitRadiusPx,
                         start = currentThumbCenter,
-                        end = pointOnOrbit(center, actualOrbitRadiusPx, angle + arc.angle),
-                        spawnedAtMillis = spawnedAt,
+                        direction = currentDragOffset,
+                        spawnedAtMillis = SystemClock.uptimeMillis(),
                     )
                 ).takeLast(MAX_ANCHORED_DIRECTIONAL_ARCS)
             }
             delay(DIRECTIONAL_ARC_SPAWN_INTERVAL_MILLIS)
+        }
+    }
+    LaunchedEffect(isReturning, actualOrbitRadiusPx, isPlasmaPreview) {
+        if (!isReturning || actualOrbitRadiusPx == 0f || isPlasmaPreview) return@LaunchedEffect
+        while (currentCoroutineContext().isActive && isReturning) {
+            if (currentDragOffset.getDistance() > thumbRadiusPx * 0.08f) {
+                anchoredDirectionalArcs = (
+                    anchoredDirectionalArcs + createAnchoredDirectionalArcPair(
+                        random = random,
+                        center = center,
+                        outerRadius = actualOrbitRadiusPx,
+                        start = currentThumbCenter,
+                        direction = currentDragOffset,
+                        spawnedAtMillis = SystemClock.uptimeMillis(),
+                    )
+                ).takeLast(MAX_ANCHORED_DIRECTIONAL_ARCS)
+            }
+            delay(RETURN_ARC_SPAWN_INTERVAL_MILLIS)
         }
     }
     LaunchedEffect(isDragging, isPlasmaPreview) {
@@ -230,6 +298,7 @@ fun DismissDragPad(
                         if (enabled) {
                             isDragging =
                                 (startOffset - (center + dragVisualOffset)).getDistance() <= thumbRadiusPx
+                            if (isDragging) isReturning = false
                         }
                     },
                     onDragCancel = {
@@ -237,6 +306,7 @@ fun DismissDragPad(
                         dragOffset = Offset.Zero
                     },
                     onDragEnd = {
+                        val wasDragging = isDragging
                         if (
                             isDragging && isDismissRingReached(
                                 thumbCenter = center + dragOffset,
@@ -247,6 +317,7 @@ fun DismissDragPad(
                             onDismiss()
                         }
                         isDragging = false
+                        isReturning = wasDragging
                         dragOffset = Offset.Zero
                     },
                     onDrag = { _, dragAmount ->
@@ -261,6 +332,7 @@ fun DismissDragPad(
             painter = painterResource(plasmaGlobeRes),
             contentDescription = null,
             contentScale = ContentScale.Fit,
+            colorFilter = ColorFilter.tint(globeTint, BlendMode.Modulate),
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(glassImageDiameter)
@@ -279,6 +351,7 @@ fun DismissDragPad(
                 )
             }
             anchoredDirectionalArcs.forEach { anchoredArc ->
+                if (anchoredArc.drawsAboveCore) return@forEach
                 val ageMillis = directionalNowMillis - anchoredArc.spawnedAtMillis
                 val lifetimeFraction = (1f - ageMillis.toFloat() / DIRECTIONAL_ARC_LIFETIME_MILLIS)
                     .coerceIn(0f, 1f)
@@ -339,13 +412,51 @@ fun DismissDragPad(
                     )
                 },
             contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = dismissLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = Color.White.copy(alpha = 0.96f),
-            )
+        ) {}
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            foregroundAmbientArcs.forEachIndexed { index, foregroundArc ->
+                drawPlasmaArc(
+                    arc = foregroundArc.arc,
+                    start = thumbCenter,
+                    end = pointOnOrbit(
+                        center,
+                        actualOrbitRadiusPx * foregroundArc.endRadiusFraction,
+                        foregroundArc.arc.angle,
+                    ),
+                    primary = primary,
+                    plasmaBlue = plasmaBlue,
+                    plasmaMagenta = plasmaMagenta,
+                    pulse = if (isPlasmaPreview) 1f else foregroundAmbientPulses[index],
+                )
+            }
+            anchoredDirectionalArcs.forEach { anchoredArc ->
+                if (!anchoredArc.drawsAboveCore) return@forEach
+                val ageMillis = directionalNowMillis - anchoredArc.spawnedAtMillis
+                val lifetimeFraction = (1f - ageMillis.toFloat() / DIRECTIONAL_ARC_LIFETIME_MILLIS)
+                    .coerceIn(0f, 1f)
+                if (lifetimeFraction > 0f) {
+                    drawPlasmaArc(
+                        arc = anchoredArc.arc,
+                        start = anchoredArc.start,
+                        end = anchoredArc.end,
+                        primary = primary,
+                        plasmaBlue = plasmaBlue,
+                        plasmaMagenta = plasmaMagenta,
+                        pulse = anchoredArc.pulseAt(directionalNowMillis),
+                        widthMultiplier = 1.7f,
+                        alphaMultiplier = lifetimeFraction * (0.9f + lifetimeFraction * 0.6f),
+                    )
+                }
+            }
         }
+        Text(
+            text = dismissLabel,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset { IntOffset(dragVisualOffset.x.toInt(), dragVisualOffset.y.toInt()) },
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White.copy(alpha = 0.96f),
+        )
         Text(
             text = stringResource(R.string.drag_to_dismiss),
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -383,11 +494,17 @@ private data class PlasmaLightningSample(
     val alphaMultiplier: Float,
 )
 
+private data class ForegroundAmbientPlasmaArc(
+    val arc: PlasmaArc,
+    val endRadiusFraction: Float,
+)
+
 private data class AnchoredPlasmaArc(
     val arc: PlasmaArc,
     val start: Offset,
     val end: Offset,
     val spawnedAtMillis: Long,
+    val drawsAboveCore: Boolean,
 )
 
 private data class PlasmaBend(
@@ -395,8 +512,41 @@ private data class PlasmaBend(
     val perpendicularOffset: Float,
 )
 
+private fun createAnchoredDirectionalArcPair(
+    random: Random,
+    center: Offset,
+    outerRadius: Float,
+    start: Offset,
+    direction: Offset,
+    spawnedAtMillis: Long,
+): List<AnchoredPlasmaArc> {
+    val angle = atan2(direction.y, direction.x)
+    val backgroundArc = createDirectionalPlasmaArc(random)
+    val foregroundArc = createDirectionalPlasmaArc(random)
+    return listOf(
+        AnchoredPlasmaArc(
+            arc = backgroundArc,
+            start = start,
+            end = pointOnOrbit(center, outerRadius, angle + backgroundArc.angle),
+            spawnedAtMillis = spawnedAtMillis,
+            drawsAboveCore = false,
+        ),
+        AnchoredPlasmaArc(
+            arc = foregroundArc,
+            start = start,
+            end = pointOnOrbit(
+                center,
+                outerRadius * randomForegroundDepth(random),
+                angle + foregroundArc.angle,
+            ),
+            spawnedAtMillis = spawnedAtMillis,
+            drawsAboveCore = true,
+        ),
+    )
+}
+
 private fun createAmbientPlasmaArcs(random: Random): List<PlasmaArc> {
-    val arcCount = 20
+    val arcCount = BACKGROUND_AMBIENT_ARC_COUNT
     return List(arcCount) { index ->
         createPlasmaArc(
             random = random,
@@ -408,6 +558,26 @@ private fun createAmbientPlasmaArcs(random: Random): List<PlasmaArc> {
         )
     }
 }
+
+private fun createForegroundAmbientPlasmaArcs(random: Random): List<ForegroundAmbientPlasmaArc> =
+    List(FOREGROUND_AMBIENT_ARC_COUNT) { index ->
+        ForegroundAmbientPlasmaArc(
+            arc = createPlasmaArc(
+                random = random,
+                angle = index * (FULL_CIRCLE_RADIANS / FOREGROUND_AMBIENT_ARC_COUNT) +
+                    (random.nextFloat() - 0.5f) * 0.34f,
+                bendAmplitude = 10f + random.nextFloat() * 18f,
+                widthMultiplier = 0.18f + random.nextFloat() * 0.26f,
+                alpha = 0.14f + random.nextFloat() * 0.22f,
+                hasTerminalGlow = random.nextFloat() > 0.62f,
+            ),
+            endRadiusFraction = randomForegroundDepth(random),
+        )
+    }
+
+private fun randomForegroundDepth(random: Random): Float =
+    FOREGROUND_MIN_RADIUS_FRACTION +
+        random.nextFloat() * (FOREGROUND_MAX_RADIUS_FRACTION - FOREGROUND_MIN_RADIUS_FRACTION)
 
 private fun createPreviewLightningSamples(): List<PlasmaLightningSample> {
     val random = Random(17)
@@ -498,12 +668,13 @@ private fun DrawScope.drawPlasmaArc(
             widthMultiplier *
             PLASMA_ARC_THICKNESS_MULTIPLIER
     val intensity = (arc.alpha * alphaMultiplier * pulse).coerceIn(0f, 1f)
+    val plasmaTail = lerp(Color.Magenta, primary, 0.08f)
     val brush = Brush.linearGradient(
         colorStops = arrayOf(
             0f to Color.White,
             0.1f to plasmaBlue,
             0.58f to plasmaMagenta,
-            1f to primary,
+            1f to plasmaTail,
         ),
         start = start,
         end = end,
@@ -745,9 +916,14 @@ private fun plasmaGlobeContentScale(drawableRes: Int): Float = when (drawableRes
 
 private const val FULL_CIRCLE_RADIANS = (2f * PI.toFloat())
 private const val DIRECTIONAL_ARC_SPAWN_INTERVAL_MILLIS = 140L
+private const val RETURN_ARC_SPAWN_INTERVAL_MILLIS = 180L
 private const val DIRECTIONAL_ARC_LIFETIME_MILLIS = 680L
 private const val DIRECTIONAL_ARC_FRAME_INTERVAL_MILLIS = 75L
-private const val MAX_ANCHORED_DIRECTIONAL_ARCS = 6
+private const val BACKGROUND_AMBIENT_ARC_COUNT = 20
+private const val FOREGROUND_AMBIENT_ARC_COUNT = 20
+private const val FOREGROUND_MIN_RADIUS_FRACTION = 0.38f
+private const val FOREGROUND_MAX_RADIUS_FRACTION = 0.84f
+private const val MAX_ANCHORED_DIRECTIONAL_ARCS = 12
 private const val GLASS_ORBIT_RADIUS_MULTIPLIER = 1.08f
 private const val PLASMA_GLOBE_REFLECTIONS_CONTENT_SCALE = 1.13f
 private const val PLASMA_GLOBE_SHELL_CONTENT_SCALE = 1.11f
