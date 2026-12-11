@@ -81,4 +81,6 @@
         <item quantity="one">%1$d day until ringing</item>
         <item quantity="other">%1$d days until ringing</item>
     </plurals>
+    <string name="debug_frame_rate">FPS %1$.1f\nFrame %2$.1f ms</string>
+    <string name="debug_frame_rate_pending">FPS —\nFrame — ms</string>
 </resources>

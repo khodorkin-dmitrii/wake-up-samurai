@@ -76,6 +76,10 @@ activated by the Step 5A upgrade.
 
 ## Roadmap
 
+The plasma dismiss control's current behavior, FPS observations, completed
+optimizations, and next profiling steps are recorded in the
+[interim performance report](docs/plasma-dismiss-performance-interim.md).
+
 - [x] **Foundation** — project setup, theme, Navigation 3, dependency injection,
    testing baseline, and an empty alarm list.
 - [x] **Alarm editor** — create and edit an alarm, choose time and repeat days,
