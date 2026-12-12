@@ -8,6 +8,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -19,26 +20,55 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.yavin.wakeupsamurai.R
+import com.yavin.wakeupsamurai.ui.ringing.PlasmaPerfProbe
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 
 /** Frame-clock cadence, not a measurement of completed GPU/presented frames. */
 @Composable
-internal fun DebugFrameRateOverlay(modifier: Modifier = Modifier) {
+internal fun DebugFrameRateOverlay(
+    probe: PlasmaPerfProbe,
+    session: PlasmaPerfSession,
+    configRevision: Int,
+    modifier: Modifier = Modifier,
+) {
     val isPreview = LocalInspectionMode.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var sample by remember { mutableStateOf<FrameRateSample?>(null) }
-    LaunchedEffect(lifecycleOwner, isPreview) {
+    val window = remember { PlasmaPerfWindow() }
+    DisposableEffect(lifecycleOwner, session) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> session.lifecycle(true)
+                Lifecycle.Event.ON_PAUSE -> session.lifecycle(false)
+                Lifecycle.Event.ON_DESTROY -> session.end()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        session.lifecycle(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            session.end()
+        }
+    }
+    LaunchedEffect(lifecycleOwner, isPreview, configRevision, session) {
         if (isPreview) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             sample = null
             var windowStart = withFrameNanos { it }
+            window.reset(windowStart, probe)
+            var transitionWindow = true
             var intervals = 0
             while (currentCoroutineContext().isActive) {
                 val now = withFrameNanos { it }
+                // A click can change the session before recomposition cancels this effect.
+                if (session.revision != configRevision) break
+                window.add(now, probe)
                 intervals++
                 val elapsed = now - windowStart
                 if (elapsed >= SAMPLE_WINDOW_NANOS) {
@@ -46,6 +76,11 @@ internal fun DebugFrameRateOverlay(modifier: Modifier = Modifier) {
                     sample = FrameRateSample(1_000.0 / averageMillis, averageMillis)
                     windowStart = now
                     intervals = 0
+                }
+                if (window.durationNanos() >= PERF_WINDOW_NANOS) {
+                    session.sample(window.summary(), probe, transitionWindow)
+                    transitionWindow = false
+                    window.reset(now, probe)
                 }
             }
         }
@@ -71,3 +106,4 @@ internal fun DebugFrameRateOverlay(modifier: Modifier = Modifier) {
 private data class FrameRateSample(val fps: Double, val frameMillis: Double)
 
 private const val SAMPLE_WINDOW_NANOS = 500_000_000L
+private const val PERF_WINDOW_NANOS = 2_000_000_000L

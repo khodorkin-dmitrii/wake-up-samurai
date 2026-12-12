@@ -1,30 +1,51 @@
 package com.yavin.wakeupsamurai.ui.debug
 
 import android.content.res.Configuration
-import androidx.compose.foundation.layout.Box
+import android.content.pm.ApplicationInfo
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.yavin.wakeupsamurai.R
 import com.yavin.wakeupsamurai.domain.theme.AppThemeMode
 import com.yavin.wakeupsamurai.ui.components.ThemeModeAction
 import com.yavin.wakeupsamurai.ui.ringing.DismissDragPad
+import com.yavin.wakeupsamurai.ui.ringing.PlasmaDiagnosticsConfig
+import com.yavin.wakeupsamurai.ui.ringing.PlasmaPerfProbe
 import com.yavin.wakeupsamurai.ui.theme.WakeUpSamuraiTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -38,6 +59,24 @@ fun DebugScreen(
     isPlasmaPreview: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val density = LocalDensity.current.density
+    val preview = LocalInspectionMode.current
+    val probe = remember { PlasmaPerfProbe() }
+    val session = remember {
+        PlasmaPerfSession(
+            density, view.display?.refreshRate,
+            context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0, preview,
+        )
+    }
+    var diagnostics by remember { mutableStateOf(PlasmaDiagnosticsConfig()) }
+    var configRevision by remember { mutableIntStateOf(0) }
+    fun change(next: PlasmaDiagnosticsConfig, reset: Boolean = false) {
+        session.change(next, reset, probe)
+        diagnostics = next
+        configRevision = session.revision
+    }
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = Color.Transparent,
@@ -62,21 +101,63 @@ fun DebugScreen(
             )
         },
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { change(PlasmaDiagnosticsConfig(), reset = true) }) {
+                    Text(stringResource(R.string.debug_reset_diagnostics))
+                }
+                DebugFrameRateOverlay(probe, session, configRevision)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = diagnostics.glowOff,
+                    onClick = { change(diagnostics.copy(glowOff = !diagnostics.glowOff)) },
+                    label = { Text(stringResource(R.string.debug_glow_off)) },
+                )
+                FilterChip(
+                    selected = diagnostics.gradientOff,
+                    onClick = { change(diagnostics.copy(gradientOff = !diagnostics.gradientOff)) },
+                    label = { Text(stringResource(R.string.debug_gradient_off)) },
+                )
+                FilterChip(
+                    selected = diagnostics.fixedArcCount,
+                    onClick = { change(diagnostics.copy(fixedArcCount = !diagnostics.fixedArcCount)) },
+                    label = { Text(stringResource(R.string.debug_fixed_arc_count)) },
+                )
+                FilterChip(
+                    selected = diagnostics.deformationOff,
+                    onClick = { change(diagnostics.copy(deformationOff = !diagnostics.deformationOff)) },
+                    label = { Text(stringResource(R.string.debug_deformation_off)) },
+                )
+            }
+            Text(
+                stringResource(if (diagnostics == PlasmaDiagnosticsConfig()) R.string.debug_baseline else R.string.debug_diagnostics_active),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             DismissDragPad(
                 onDismiss = onDismiss,
                 enabled = true,
                 plasmaGlobeRes = plasmaGlobeRes,
                 isPlasmaPreview = isPlasmaPreview,
-                modifier = Modifier.fillMaxSize(),
+                diagnostics = diagnostics,
+                perfProbe = probe,
+                modifier = Modifier.fillMaxWidth().weight(1f).onSizeChanged {
+                    session.start(it.width, it.height)
+                },
             )
-            DebugFrameRateOverlay(modifier = Modifier.align(Alignment.TopEnd))
         }
     }
 }

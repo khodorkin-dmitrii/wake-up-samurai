@@ -83,4 +83,11 @@
     </plurals>
     <string name="debug_frame_rate">FPS %1$.1f\nFrame %2$.1f ms</string>
     <string name="debug_frame_rate_pending">FPS —\nFrame — ms</string>
+    <string name="debug_reset_diagnostics">Reset diagnostics</string>
+    <string name="debug_glow_off">A · Glow off</string>
+    <string name="debug_gradient_off">B · Gradient off</string>
+    <string name="debug_fixed_arc_count">C · Fixed arc count</string>
+    <string name="debug_deformation_off">D · Deformation off</string>
+    <string name="debug_baseline">Baseline · all diagnostic switches off</string>
+    <string name="debug_diagnostics_active">Diagnostics active · selected chips enable the named overrides</string>
 </resources>
