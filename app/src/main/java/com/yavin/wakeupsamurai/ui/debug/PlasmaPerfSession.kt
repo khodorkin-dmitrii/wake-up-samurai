@@ -1,6 +1,7 @@
 package com.yavin.wakeupsamurai.ui.debug
 
 import android.os.Build
+import com.yavin.wakeupsamurai.ui.ringing.PlasmaRenderer
 import android.os.SystemClock
 import android.util.Log
 import com.yavin.wakeupsamurai.ui.ringing.PlasmaDiagnosticsConfig
@@ -29,6 +30,8 @@ internal class PlasmaPerfSession(
         origin = SystemClock.elapsedRealtimeNanos()
         started = true
         emit("session_start") {
+            put("ribbonBackend", if (PlasmaRenderer.ribbonsSupported) "Canvas.drawVertices" else "unsupported")
+            put("ribbonTexture", "plasma_glow_profile.png 256x4 RGBA nodpi alpha=0..253")
             put("model", Build.MODEL)
             put("manufacturer", Build.MANUFACTURER)
             put("api", Build.VERSION.SDK_INT)
@@ -105,7 +108,7 @@ internal class PlasmaPerfSession(
     private fun emit(event: String, body: JSONObject.() -> Unit = {}) {
         if (!started || ended || preview) return
         val json = JSONObject()
-            .put("schemaVersion", 1)
+            .put("schemaVersion", 3)
             .put("event", event)
             .put("sessionId", sessionId)
             .put("elapsedMs", (SystemClock.elapsedRealtimeNanos() - origin) / 1_000_000.0)
@@ -117,6 +120,8 @@ internal class PlasmaPerfSession(
 }
 
 private fun PlasmaDiagnosticsConfig.json(): JSONObject = JSONObject()
+    .put("simpleCore", simpleCore)
+    .put("renderer", renderer.name)
     .put("glowOff", glowOff)
     .put("gradientOff", gradientOff)
     .put("fixedArcCount", fixedArcCount)

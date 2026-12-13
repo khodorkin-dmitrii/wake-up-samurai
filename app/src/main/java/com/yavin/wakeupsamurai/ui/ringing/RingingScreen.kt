@@ -80,6 +80,7 @@ fun RingingScreen(
             DismissDragPad(
                 onDismiss = onDismiss,
                 enabled = !state.isDismissing && !state.isSnoozing,
+                diagnostics = PlasmaDiagnosticsConfig(renderer = PlasmaRenderer.production),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)

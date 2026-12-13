@@ -1,7 +1,20 @@
 package com.yavin.wakeupsamurai.ui.ringing
 
-/** All false is the agreed production appearance. These controls are exposed only by DebugScreen. */
+enum class PlasmaRenderer {
+    LEGACY_STROKES, TEXTURED_RIBBON, TRIMMED_GLOW, FULL_RIBBON;
+
+    val supported: Boolean get() = this == LEGACY_STROKES || ribbonsSupported
+
+    companion object {
+        val ribbonsSupported get() = android.os.Build.VERSION.SDK_INT >= 29
+        val production get() = if (ribbonsSupported) FULL_RIBBON else LEGACY_STROKES
+    }
+}
+
+/** Debug reset uses Legacy regardless of the production renderer. These controls are exposed only by DebugScreen. */
 data class PlasmaDiagnosticsConfig(
+    val renderer: PlasmaRenderer = PlasmaRenderer.LEGACY_STROKES,
+    val simpleCore: Boolean = false,
     val glowOff: Boolean = false,
     val gradientOff: Boolean = false,
     val fixedArcCount: Boolean = false,

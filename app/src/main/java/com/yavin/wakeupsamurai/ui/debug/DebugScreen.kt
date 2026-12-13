@@ -4,7 +4,8 @@ import android.content.res.Configuration
 import android.content.pm.ApplicationInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,6 +47,7 @@ import com.yavin.wakeupsamurai.ui.components.ThemeModeAction
 import com.yavin.wakeupsamurai.ui.ringing.DismissDragPad
 import com.yavin.wakeupsamurai.ui.ringing.PlasmaDiagnosticsConfig
 import com.yavin.wakeupsamurai.ui.ringing.PlasmaPerfProbe
+import com.yavin.wakeupsamurai.ui.ringing.PlasmaRenderer
 import com.yavin.wakeupsamurai.ui.theme.WakeUpSamuraiTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,7 +120,37 @@ fun DebugScreen(
                 }
                 DebugFrameRateOverlay(probe, session, configRevision)
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PlasmaRenderer.entries.forEach { renderer ->
+                    val label = stringResource(when (renderer) {
+                        PlasmaRenderer.LEGACY_STROKES -> R.string.debug_legacy
+                        PlasmaRenderer.TEXTURED_RIBBON -> R.string.debug_ribbon
+                        PlasmaRenderer.TRIMMED_GLOW -> R.string.debug_trimmed
+                        PlasmaRenderer.FULL_RIBBON -> R.string.debug_full
+                    })
+                    FilterChip(
+                        selected = diagnostics.renderer == renderer,
+                        enabled = renderer.supported,
+                        onClick = {
+                            if (diagnostics.renderer != renderer) change(diagnostics.copy(renderer = renderer))
+                        },
+                        label = {
+                            Text(if (renderer.supported) label else stringResource(R.string.debug_ribbon_requires_q, label))
+                        },
+                    )
+                }
+            }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = diagnostics.simpleCore,
+                    onClick = { change(diagnostics.copy(simpleCore = !diagnostics.simpleCore)) },
+                    label = { Text(stringResource(R.string.debug_simple_core)) },
+                )
+                FilterChip(
+                    selected = diagnostics.fixedArcCount,
+                    onClick = { change(diagnostics.copy(fixedArcCount = !diagnostics.fixedArcCount)) },
+                    label = { Text(stringResource(R.string.debug_fixed_arc_count)) },
+                )
                 FilterChip(
                     selected = diagnostics.glowOff,
                     onClick = { change(diagnostics.copy(glowOff = !diagnostics.glowOff)) },
@@ -128,11 +160,6 @@ fun DebugScreen(
                     selected = diagnostics.gradientOff,
                     onClick = { change(diagnostics.copy(gradientOff = !diagnostics.gradientOff)) },
                     label = { Text(stringResource(R.string.debug_gradient_off)) },
-                )
-                FilterChip(
-                    selected = diagnostics.fixedArcCount,
-                    onClick = { change(diagnostics.copy(fixedArcCount = !diagnostics.fixedArcCount)) },
-                    label = { Text(stringResource(R.string.debug_fixed_arc_count)) },
                 )
                 FilterChip(
                     selected = diagnostics.deformationOff,

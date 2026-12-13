@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.StrokeCap
@@ -94,6 +96,14 @@ fun DismissDragPad(
     val thumbRadiusPx = with(density) { thumbDiameter.toPx() / 2f }
     val requestedOrbitRadiusPx = with(density) { orbitRadius.toPx() }
     val requestedDismissDistancePx = with(density) { thumbDiameter.toPx() * 1.2f }
+    val resources = LocalResources.current
+    val ribbon = remember(resources) { lazy(LazyThreadSafetyMode.NONE) { PlasmaRibbon(resources) } }
+    val activeRibbon = if (diagnostics.renderer.supported &&
+        (diagnostics.renderer == PlasmaRenderer.FULL_RIBBON ||
+            diagnostics.renderer != PlasmaRenderer.LEGACY_STROKES && !diagnostics.glowOff)
+    ) {
+        ribbon.value
+    } else null
     var padSize by remember { mutableStateOf(IntSize.Zero) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var isDragging by remember { mutableStateOf(false) }
@@ -393,6 +403,7 @@ fun DismissDragPad(
                     pulse = if (isPlasmaPreview) 1f else ambientPulses[index].value,
                     motionSeconds = motionSeconds.value,
                     diagnostics = diagnostics,
+                    ribbon = activeRibbon,
                 )
             }
             anchoredDirectionalArcs.forEach { anchoredArc ->
@@ -409,6 +420,7 @@ fun DismissDragPad(
                         pulse = anchoredArc.pulseAt(directionalNowMillis),
                         motionSeconds = motionSeconds.value,
                         diagnostics = diagnostics,
+                        ribbon = activeRibbon,
                         widthMultiplier = 1.7f,
                         alphaMultiplier = lifetimeFraction * 1.2f,
                     )
@@ -424,7 +436,7 @@ fun DismissDragPad(
                     intensity = dragProgress,
                 )
             }
-            drawPlasmaHalo(
+            if (!diagnostics.simpleCore) drawPlasmaHalo(
                 center = thumbCenter,
                 thumbRadius = thumbRadiusPx,
                 plasmaBlue = plasmaBlue,
@@ -446,7 +458,9 @@ fun DismissDragPad(
                 .size(thumbDiameter)
                 .clip(CircleShape)
                 .drawBehind {
-                    drawPlasmaOrb(
+                    if (diagnostics.simpleCore) {
+                        drawCircle(Color(0xFF522278))
+                    } else drawPlasmaOrb(
                         plasmaBlue = plasmaBlue,
                         plasmaMagenta = plasmaMagenta,
                         plasmaViolet = plasmaViolet,
@@ -474,6 +488,7 @@ fun DismissDragPad(
                     pulse = if (isPlasmaPreview) 1f else foregroundAmbientPulses[index].value,
                     motionSeconds = motionSeconds.value,
                     diagnostics = diagnostics,
+                    ribbon = activeRibbon,
                 )
             }
             anchoredDirectionalArcs.forEach { anchoredArc ->
@@ -490,6 +505,7 @@ fun DismissDragPad(
                         pulse = anchoredArc.pulseAt(directionalNowMillis),
                         motionSeconds = motionSeconds.value,
                         diagnostics = diagnostics,
+                        ribbon = activeRibbon,
                         widthMultiplier = 1.7f,
                         alphaMultiplier = lifetimeFraction * 1.2f,
                     )
@@ -564,7 +580,10 @@ private class PlasmaArcRenderCache {
     var pathStart = Offset.Unspecified
     var pathEnd = Offset.Unspecified
     var pathTime = Float.NaN
+    var hasStroke = false
     var pathCycle = Float.NaN
+    var mesh: ArcMesh? = null
+    val points = FloatArray(2 * MAX_ROUTE_POINTS)
     val path = Path()
     val paint = Paint().apply {
         isAntiAlias = true
@@ -782,7 +801,7 @@ private fun createPlasmaArc(
     alpha: Float,
     hasTerminalGlow: Boolean,
 ): PlasmaArc {
-    val segmentCount = random.nextInt(from = 3, until = 6)
+    val segmentCount = random.nextInt(from = 3, until = MAX_ROUTE_POINTS)
     return PlasmaArc(
         angle = angle,
         bends = (1 until segmentCount).map { segment ->
@@ -813,6 +832,7 @@ private fun DrawScope.drawPlasmaArc(
     widthMultiplier: Float = 1f,
     alphaMultiplier: Float = 1f,
     motionSeconds: Float = 0f,
+    ribbon: PlasmaRibbon? = null,
     diagnostics: PlasmaDiagnosticsConfig = PlasmaDiagnosticsConfig(),
 ) {
     val cycleTime = motionSeconds + arc.motionPhase
@@ -833,13 +853,14 @@ private fun DrawScope.drawPlasmaArc(
     val shapeTime = if (diagnostics.deformationOff) {
         cache.frozenMotionSeconds ?: motionSeconds.also { cache.frozenMotionSeconds = it }
     } else motionSeconds
-    val path = arc.toPath(start, end, shapeTime, cycle)
+    val full = ribbon != null && diagnostics.renderer == PlasmaRenderer.FULL_RIBBON
+    val path = arc.toPath(start, end, shapeTime, cycle, !full)
     val strokeWidth =
         (1.dp.toPx() + 3.dp.toPx() * pulse) *
             arc.widthMultiplier *
             widthMultiplier *
             PLASMA_ARC_THICKNESS_MULTIPLIER
-    val brush = if (diagnostics.gradientOff) null else cache.brush(start, end, primary, plasmaBlue, plasmaMagenta)
+    val brush = if (full || diagnostics.gradientOff) null else cache.brush(start, end, primary, plasmaBlue, plasmaMagenta)
     if (arc.hasTerminalGlow) {
         val glowRadius = 7.dp.toPx() + 6.dp.toPx() * pulse
         drawCircle(
@@ -857,7 +878,14 @@ private fun DrawScope.drawPlasmaArc(
         )
     }
     val paint = arc.renderCache.paint
-    if (!diagnostics.glowOff) {
+    if (ribbon != null) {
+        ribbon.draw(
+            drawContext.canvas.nativeCanvas, cache.mesh ?: ArcMesh().also { cache.mesh = it },
+            cache.points, arc.bends.size + 2, strokeWidth, intensity,
+            primary, plasmaBlue, plasmaMagenta, diagnostics,
+        )
+        if (full) return
+    } else if (!diagnostics.glowOff) {
         drawPlasmaArcLayer(path, paint, brush, plasmaMagenta, strokeWidth * 6.0f, intensity * 0.025f)
         drawPlasmaArcLayer(path, paint, brush, plasmaMagenta, strokeWidth * 4.8f, intensity * 0.035f)
         drawPlasmaArcLayer(path, paint, brush, plasmaMagenta, strokeWidth * 3.8f, intensity * 0.055f)
@@ -1051,17 +1079,20 @@ private fun PlasmaArc.toPath(
     end: Offset,
     motionSeconds: Float,
     renewalCycle: Float,
+    needsStroke: Boolean,
 ): Path {
     val cache = renderCache
     val path = cache.path
     if (cache.pathStart == start && cache.pathEnd == end &&
-        cache.pathTime == motionSeconds && cache.pathCycle == renewalCycle
+        (!needsStroke || cache.hasStroke) && cache.pathTime == motionSeconds && cache.pathCycle == renewalCycle
     ) return path
+    cache.mesh?.invalidateRoute()
     cache.pathStart = start
     cache.pathEnd = end
     cache.pathTime = motionSeconds
+    cache.hasStroke = needsStroke
     cache.pathCycle = renewalCycle
-    path.rewind()
+    if (needsStroke) path.rewind()
     val direction = end - start
     val distance = direction.getDistance()
     if (distance == 0f) return path.apply { moveTo(start.x, start.y) }
@@ -1069,7 +1100,9 @@ private fun PlasmaArc.toPath(
     val phase = motionSeconds * FULL_CIRCLE_RADIANS / motionPeriodSeconds + motionPhase
     val riseProgress = ((motionSeconds + motionPhase) % renewalPeriodSeconds) / renewalPeriodSeconds
     return path.apply {
-        moveTo(start.x, start.y)
+        cache.points[0] = start.x
+        cache.points[1] = start.y
+        if (needsStroke) moveTo(start.x, start.y)
         bends.forEachIndexed { index, bend ->
             val envelope = sin(bend.fraction * PI).toFloat()
             val sway = sin(phase + index * 1.7f) * distance * 0.045f
@@ -1080,9 +1113,13 @@ private fun PlasmaArc.toPath(
                 normal * (bend.perpendicularOffset +
                     (sway + ripple + routeVariation) * envelope * deformationMultiplier) +
                 rise * deformationMultiplier
-            lineTo(point.x, point.y)
+            cache.points[2 * index + 2] = point.x
+            cache.points[2 * index + 3] = point.y
+            if (needsStroke) lineTo(point.x, point.y)
         }
-        lineTo(end.x, end.y)
+        cache.points[2 * bends.size + 2] = end.x
+        cache.points[2 * bends.size + 3] = end.y
+        if (needsStroke) lineTo(end.x, end.y)
     }
 }
 

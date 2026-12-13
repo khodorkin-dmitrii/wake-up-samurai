@@ -51,3 +51,13 @@ google-services.json
 !/docs/alarm-recurring.md
 !/docs/alarm-recovery.md
 !/docs/phase-7-acceptance.md
+!/docs/plasma-dismiss-glow-ab-report.md
+!/docs/plasma-dismiss-textured-glow-prototype.md
+!/docs/perf-2026-12-12/
+/docs/perf-2026-12-12/*
+!/docs/perf-2026-12-12/analyze.ps1
+!/docs/perf-2026-12-12-glow-ab/
+/docs/perf-2026-12-12-glow-ab/*
+!/docs/perf-2026-12-12-glow-ab/analyze.py
+!/docs/plasma-dismiss-textured-glow-ab-report.md
+!/docs/plasma-dismiss-ribbon-optimization-report.md
